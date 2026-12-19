@@ -2,6 +2,7 @@ name: Build AnimeBlue iOS Launcher APK
 
 on:
   push:
+    branches: [ "main", "master" ]
   workflow_dispatch:
 
 jobs:
@@ -18,35 +19,36 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Accept Android SDK Licenses & Install API 34
+      - name: Accept Android SDK Licenses & Ensure API 34
         run: |
           SDK_ROOT="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          echo "ANDROID_HOME=$SDK_ROOT"
           yes | sdkmanager --sdk_root="$SDK_ROOT" --licenses > /dev/null || true
           sdkmanager --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.4'
+          gradle-version: '8.7'
 
       - name: Build Debug APK
         run: |
           set -o pipefail
           PROJECT_DIR=$(dirname "$(find . -maxdepth 3 -name 'settings.gradle' | head -n 1)")
           if [ -z "$PROJECT_DIR" ]; then
-            echo "ERROR: File settings.gradle tidak ditemukan di repository!"
+            echo "ERROR: settings.gradle tidak ditemukan!"
             exit 1
           fi
-          echo "Menjalankan build di folder: $PROJECT_DIR"
+          echo "Build di: $PROJECT_DIR"
           cd "$PROJECT_DIR"
-          gradle assembleDebug --no-daemon --info 2>&1 | tee build.log
-          EXIT_CODE=${PIPESTATUS[0]}
-          if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "=== RINGKASAN ERROR ==="
-            grep -nE "FAILURE:|What went wrong:|Execution failed for task|A problem occurred|Could not|e: /|error:" build.log | head -n 40 || true
-            exit "$EXIT_CODE"
-          fi
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+
+      - name: Upload Build Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-error-log
+          path: build.log
+          if-no-files-found: ignore
 
       - name: Upload APK
         if: success()
